@@ -36,11 +36,34 @@ if list(model_features) != FEATURE_NAMES:
     st.error("Model and image features do not match.")
     st.stop()
 
-# Load dataset
-df = pd.read_csv("cherry_features.csv")
 
-# Load trained SVM model
-model = joblib.load("svm_model.pkl")
+# Define the directory containing app.py
+BASE_DIR = Path(__file__).resolve().parent
+
+# Load the final feature dataset
+@st.cache_data
+def load_features():
+    return pd.read_csv(
+        BASE_DIR / "cherry_final_features.csv"
+    )
+
+# Load the final trained model and its feature names
+@st.cache_resource
+def load_model():
+    model = joblib.load(
+        BASE_DIR / "models" / "cherry_svm.joblib"
+    )
+
+    feature_names = joblib.load(
+        BASE_DIR / "models" / "feature_names.joblib"
+    )
+
+    return model, feature_names
+
+# Load the final files
+df = load_features()
+model, model_features = load_model()
+
 
 # ----------------------------------
 # SIDEBAR NAVIGATION
