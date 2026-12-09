@@ -228,6 +228,7 @@ elif page == "Correlation Analysis":
     tend to contain higher overall color intensities.
     """)
 
+
 # ==================================
 # MODEL PERFORMANCE
 # ==================================
@@ -236,51 +237,91 @@ elif page == "Model Performance":
 
     st.title("Model Performance")
 
+    st.markdown("""
+    Four Support Vector Machine (SVM) classifiers were
+    compared using different image feature representations.
+
+    The goal was to determine whether isolating leaf tissue
+    and incorporating texture and pale-region measurements
+    improved classification compared with whole-image color.
+    """)
+
+    # ----------------------------------
+    # FINAL TEST PERFORMANCE
+    # ----------------------------------
+
+    st.subheader("1. Final Model Performance")
+
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric(
-        "Accuracy",
-        "74.9%"
+    col1.metric("Test Accuracy", "96.15%")
+    col2.metric("Balanced Accuracy", "96.00%")
+    col3.metric("Healthy Recall", "94.53%")
+    col4.metric("Mildew Recall", "97.47%")
+
+    st.caption(
+        "These metrics were calculated using 286 held-out "
+        "test images, including 128 healthy and 158 infected leaves."
     )
 
-    col2.metric(
-        "Precision",
-        "76.0%"
-    )
+    # ----------------------------------
+    # VALIDATION MODEL COMPARISON
+    # ----------------------------------
 
-    col3.metric(
-        "Recall",
-        "75.0%"
-    )
+    st.subheader("2. Validation Model Comparison")
 
-    col4.metric(
-        "F1 Score",
-        "74.0%"
-    )
-
-    st.subheader("Model Comparison")
-
-    results = pd.DataFrame({
+    # Results from the 286-image validation dataset
+    validation_results = pd.DataFrame({
         "Model": [
-            "Logistic Regression",
-            "Random Forest",
-            "Support Vector Machine"
+            "A: Whole-image color",
+            "B: Leaf-only color",
+            "C: Leaf color + texture",
+            "D: All leaf features"
         ],
         "Accuracy": [
-            71.5,
-            72.5,
-            74.9
+            210 / 286,
+            245 / 286,
+            272 / 286,
+            277 / 286
+        ],
+        "Balanced Accuracy": [
+            ((67 / 128) + (143 / 158)) / 2,
+            ((119 / 128) + (126 / 158)) / 2,
+            ((125 / 128) + (147 / 158)) / 2,
+            ((125 / 128) + (152 / 158)) / 2
         ]
     })
 
-    st.dataframe(results)
+    st.dataframe(
+        validation_results.style.format({
+            "Accuracy": "{:.2%}",
+            "Balanced Accuracy": "{:.2%}"
+        }),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # Convert the table into a format suitable for plotting
+    validation_plot = validation_results.melt(
+        id_vars="Model",
+        value_vars=["Accuracy", "Balanced Accuracy"],
+        var_name="Metric",
+        value_name="Score"
+    )
 
     fig = px.bar(
-        results,
+        validation_plot,
         x="Model",
-        y="Accuracy",
-        color="Model",
-        title="Model Accuracy Comparison"
+        y="Score",
+        color="Metric",
+        barmode="group",
+        title="Validation Performance by Feature Representation",
+        labels={"Score": "Validation Score"},
+        range_y=[0, 1]
+    )
+
+    fig.update_layout(
+        xaxis_tickangle=-20
     )
 
     st.plotly_chart(
@@ -288,47 +329,175 @@ elif page == "Model Performance":
         use_container_width=True
     )
 
-    st.success(
-        "Support Vector Machine achieved the highest accuracy (74.9%)."
-    )
+    st.markdown("""
+    **Interpretation:** Leaf-only color measurements
+    improved performance over whole-image color.
 
-    st.subheader("Dataset Split")
+    Adding GLCM texture produced a larger additional gain,
+    while pale-region coverage provided a smaller improvement.
 
-    split_df = pd.DataFrame({
-        "Dataset": [
-            "Training",
-            "Validation",
-            "Testing"
+    Model D achieved the highest validation balanced accuracy
+    and was selected for final testing.
+    """)
+
+    # ----------------------------------
+    # FINAL TEST COMPARISON
+    # ----------------------------------
+
+    st.subheader("3. Final Test Comparison")
+
+    test_results = pd.DataFrame({
+        "Model": [
+            "Whole-image color",
+            "Selected leaf-feature model"
         ],
-        "Images": [
-            1334,
-            286,
-            286
+        "Accuracy": [
+            212 / 286,
+            275 / 286
+        ],
+        "Balanced Accuracy": [
+            ((67 / 128) + (145 / 158)) / 2,
+            ((121 / 128) + (154 / 158)) / 2
         ]
     })
 
-    st.dataframe(split_df)
-
-    st.subheader("Random Forest Confusion Matrix")
-
-    st.image(
-        "confusion_matrix.png",
-        caption="Random Forest Confusion Matrix"
+    st.dataframe(
+        test_results.style.format({
+            "Accuracy": "{:.2%}",
+            "Balanced Accuracy": "{:.2%}"
+        }),
+        hide_index=True,
+        use_container_width=True
     )
 
+    fig2 = px.bar(
+        test_results,
+        x="Model",
+        y="Accuracy",
+        color="Model",
+        title="Held-Out Test Accuracy",
+        range_y=[0, 1],
+        text_auto=".1%"
+    )
+
+    st.plotly_chart(
+        fig2,
+        use_container_width=True
+    )
+
+    st.metric(
+        "Improvement in Test Accuracy",
+        "+22.03 percentage points"
+    )
+
+    # ----------------------------------
+    # TEST CONFUSION MATRICES
+    # ----------------------------------
+
+    st.subheader("4. Test Confusion Matrices")
+
     st.markdown("""
-    ### Interpretation
-
-    The Random Forest model correctly identified most
-    powdery mildew infections.
-
-    The model occasionally classified healthy leaves
-    as infected, but it rarely missed infected leaves.
-
-    This behavior is desirable in plant disease
-    detection because it reduces the chance of
-    overlooking a diseased plant.
+    Confusion matrices show how frequently each model
+    correctly or incorrectly classified healthy and
+    infected leaves.
     """)
+
+    class_names = ["Healthy", "Powdery Mildew"]
+
+    # Rows = actual conditions; columns = predictions
+    color_matrix = np.array([
+        [67, 61],
+        [13, 145]
+    ])
+
+    final_matrix = np.array([
+        [121, 7],
+        [4, 154]
+    ])
+
+    matrix_options = {
+        "Original Whole-Image Color": color_matrix,
+        "Selected Leaf-Feature Model": final_matrix
+    }
+
+    selected_matrix_name = st.selectbox(
+        "Choose a model to examine",
+        list(matrix_options.keys()),
+        index=1
+    )
+
+    selected_matrix = matrix_options[selected_matrix_name]
+
+    fig3 = px.imshow(
+        selected_matrix,
+        x=class_names,
+        y=class_names,
+        color_continuous_scale="Blues",
+        text_auto=True,
+        labels={
+            "x": "Predicted Condition",
+            "y": "Actual Condition",
+            "color": "Count"
+        },
+        title=selected_matrix_name
+    )
+
+    fig3.update_traces(
+        hovertemplate=(
+            "Actual: %{y}<br>"
+            "Predicted: %{x}<br>"
+            "Images: %{z}<extra></extra>"
+        )
+    )
+
+    st.plotly_chart(
+        fig3,
+        use_container_width=True
+    )
+
+    # ----------------------------------
+    # CLASSIFICATION ERRORS
+    # ----------------------------------
+
+    st.subheader("5. Final Classification Errors")
+
+    error_col1, error_col2, error_col3 = st.columns(3)
+
+    error_col1.metric("Correct Predictions", "275")
+    error_col2.metric("Healthy Misclassified", "7")
+    error_col3.metric("Infected Misclassified", "4")
+
+    st.markdown("""
+    The selected classifier incorrectly classified
+    11 of the 286 held-out test images.
+
+    Visual inspection suggested that some infected leaves
+    had subtle pale or mottled regions, while some healthy
+    leaves exhibited color and texture variation.
+
+    These observations do not establish the causes of
+    individual predictions.
+    """)
+
+    # ----------------------------------
+    # LIMITATIONS
+    # ----------------------------------
+
+    st.subheader("6. Limitations")
+
+    st.info("""
+    These results were obtained using held-out images
+    from the PlantVillage dataset.
+
+    Performance may differ on images collected under
+    different lighting conditions, backgrounds, or
+    camera settings.
+
+    The classifier is intended as an educational image
+    analysis tool rather than a definitive plant disease
+    diagnostic system.
+    """)
+
 
 # ==================================
 # CONCLUSIONS
