@@ -49,6 +49,7 @@ p,li {line-height:1.6;}
 [data-testid="stSidebar"] {background:#FCEBF1; border-right:1px solid #EBCFD9;}
 [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {color:#526B59;}
 [data-testid="stSidebar"] [role="radiogroup"] label {border-radius:10px;}
+[data-testid="stSidebar"] h3 {font-size:1.19rem!important;line-height:1.35;letter-spacing:-.01em;}
 [data-testid="stMetric"] {background:#FFFDFE; padding:1rem 1.1rem;
     border:1px solid #EFDDE5; border-radius:18px; min-height:106px;
     box-shadow:0 2px 11px rgba(143,88,112,.045);}
@@ -160,17 +161,26 @@ def filtered_split(key, default="Train"):
 
 PAGES = ["Overview", "Dataset Exploration", "Feature Analysis", "Correlation Analysis",
          "Model Performance", "Live Prediction", "Conclusions"]
+# Short descriptions help visitors understand the purpose of each page.
+PAGE_DESCRIPTIONS = {
+    "Overview": "Start here to learn about the research question, dataset, and approach.",
+    "Dataset Exploration": "Explore the cherry leaf dataset, class balance, and data splits.",
+    "Feature Analysis": "Compare color, texture, and pale-region measurements.",
+    "Correlation Analysis": "Discover how different image features relate to one another.",
+    "Model Performance": "See the model comparisons, test accuracy, and classification errors.",
+    "Live Prediction": "Upload a cherry leaf image to view its features and predicted class.",
+    "Conclusions": "Review the main findings, limitations, and future directions.",
+}
+
 with st.sidebar:
-    st.markdown("### ˚˖𓍢ִ໋❀ Cherry Leaf Powdery Mildew Detection")
-    st.caption("🌿 CMSE 830 · Final Data Product")
+    st.markdown("### ❀ Cherry Leaf Powdery Mildew Detection")
+    st.caption("🌿 CMSE 830")
     st.divider()
+    st.markdown("**Explore the project**")
     page = st.radio("Explore", PAGES, label_visibility="collapsed")
     st.divider()
-    st.markdown("**❀ Selected model**")
-    st.caption("RBF SVM · 7 leaf features")
-    st.markdown("**96.15%** test accuracy  🌸")
-    st.caption("286 held-out PlantVillage images")
-    st.markdown('<p class="small-muted">Educational analysis, not a diagnostic service.</p>', unsafe_allow_html=True)
+    st.markdown("**˚˖𓍢ִ໋❀ On this page**")
+    st.write(PAGE_DESCRIPTIONS[page])
 
 
 if page == "Overview":
