@@ -291,27 +291,32 @@ elif page == "Feature Analysis":
     with b:
         feature = st.selectbox("Measurement", FEATURE_GROUPS[family],
                                format_func=lambda s: FEATURE_LABELS[s])
-    t1, t2, t3 = st.tabs(["Distributions", "Background removal", "Feature relationships"])
+    t1, t2 = st.tabs(["Feature distributions", "Feature engineering"])
     with t1:
         a, b = st.columns(2)
         with a:
             chart(px.histogram(data, x=feature, color="label", barmode="overlay", opacity=.66,
                                histnorm="probability density", nbins=35,
                                color_discrete_map=COLORS,
+                               labels={"label": "Leaf condition", feature: FEATURE_LABELS[feature]},
                                title=f"Distribution · {FEATURE_LABELS[feature]}"))
         with b:
             chart(px.box(data, x="label", y=feature, color="label", points="outliers",
                          color_discrete_map=COLORS,
-                         title="Comparison by condition"))
+                         labels={"label": "Leaf condition", feature: FEATURE_LABELS[feature]},
+                         title="Comparison by leaf condition"))
         stats = data.groupby("label")[feature].agg(["count", "mean", "median", "std"])
         st.dataframe(stats.style.format({"mean": "{:.4f}", "median": "{:.4f}", "std": "{:.4f}"}),
                      use_container_width=True)
         if feature == "pale_fraction":
-            st.info("Pale fraction describes bright, low-saturation leaf pixels. It is not a validated disease-severity measurement.")
+            st.info("Pale-region fraction describes bright, low-saturation leaf pixels. It is not a validated disease-severity measurement.")
         elif family == "Leaf texture":
-            st.info("GLCM contrast and homogeneity summarize neighboring grayscale relationships, not individual fungal structures.")
+            st.info("GLCM contrast and homogeneity summarize neighboring grayscale relationships within the segmented leaf, not individual fungal structures.")
     with t2:
-        color = st.selectbox("Color channel", ["Red", "Green", "Blue", "Brightness"])
+        st.subheader("How does segmentation change measured color?")
+        st.write("Compare measurements from the full image with measurements from the estimated leaf region. "
+                 "The paired boxes represent the **same images** processed in two different ways.")
+        color = st.selectbox("Color channel", ["Red", "Green", "Blue", "Brightness"], key="engineering_color")
         mapping = {"Red": ("avg_red", "leaf_avg_red"), "Green": ("avg_green", "leaf_avg_green"),
                    "Blue": ("avg_blue", "leaf_avg_blue"), "Brightness": ("brightness", "leaf_brightness")}
         wide = data[["label", *mapping[color]]].melt(id_vars="label", var_name="Representation", value_name="Intensity")
@@ -319,41 +324,36 @@ elif page == "Feature Analysis":
                                                                  mapping[color][1]: "Leaf only"})
         chart(px.box(wide, x="label", y="Intensity", color="Representation",
                      color_discrete_map=SOURCE_COLORS,
-                     labels={"Representation": "Feature source", "label": "Leaf condition"},
+                     labels={"Representation": "Measurement region", "label": "Leaf condition"},
+                     category_orders={"Representation": ["Whole image", "Leaf only"]},
                      title=f"{color}: whole image vs segmented leaf"))
-        st.caption("The boxplot demonstrates how estimated background removal changes measured color, not classification performance by itself.")
-    with t3:
-        st.markdown("Select **any two extracted measurements** to investigate how they relate. "
-                    "Healthy leaves are green; powdery mildew leaves are pink.")
-        col_x, col_y = st.columns(2)
-        with col_x:
-            xcol = st.selectbox("Horizontal axis", ALL_FEATURES, index=0,
-                                format_func=lambda name: FEATURE_LABELS[name],
-                                key="feature_relationship_x")
-        with col_y:
-            ycol = st.selectbox("Vertical axis", ALL_FEATURES, index=2,
-                                format_func=lambda name: FEATURE_LABELS[name],
-                                key="feature_relationship_y")
-        if xcol == ycol:
-            st.info("Choose two different measurements to see their relationship.")
-        else:
-            relationship = px.scatter(
-                data, x=xcol, y=ycol, color="label", opacity=0.62,
-                color_discrete_map=COLORS,
-                labels={"label": "Leaf condition", xcol: FEATURE_LABELS[xcol],
-                        ycol: FEATURE_LABELS[ycol]},
-                title=f"{FEATURE_LABELS[xcol]} vs {FEATURE_LABELS[ycol]}",
-            )
-            chart(relationship)
-            correlation = data[[xcol, ycol]].corr().iloc[0, 1]
-            st.metric("Pearson correlation (selected partition)", f"{correlation:+.3f}")
-            st.caption("Red versus blue remains available as the default comparison "
-                       "because it was requested in the midterm feedback.")
+        st.caption("Pink = whole image; green = leaf only. Color changes after segmentation do not, by themselves, prove improved classification.")
+
+        st.divider()
+        st.subheader("What information do texture and pale regions add?")
+        st.write("The final model also uses two **masked GLCM texture features** and a **pale-region fraction**. "
+                 "These were computed for segmented leaves only; they are not before/after texture comparisons.")
+        extra_features = ["leaf_contrast", "leaf_homogeneity", "pale_fraction"]
+        cols = st.columns(3)
+        for col, measure in zip(cols, extra_features):
+            with col:
+                fig = px.box(data, x="label", y=measure, color="label",
+                             color_discrete_map=COLORS, points=False,
+                             labels={"label": "Condition", measure: FEATURE_LABELS[measure]},
+                             title=FEATURE_LABELS[measure])
+                fig.update_layout(showlegend=False, height=350)
+                chart(fig)
+        st.caption("Healthy = green; Powdery Mildew = pink. Overlap is expected: individual features are not definitive diagnostic tests.")
+        st.markdown("**Why combine them?** Leaf-only color reduces background interference, "
+                    "GLCM features summarize variation in neighboring pixel intensities, "
+                    "and pale-region coverage captures a separate color-threshold signal. "
+                    "The actual benefit of combining them is measured on the **Model Performance** page.")
 
 elif page == "Correlation Analysis":
     heading("03 / Explore", "Relationships between features",
             "Examine redundancy and complementary signals in the extracted measurements.")
     data, _ = filtered_split("correlation_split")
+    st.caption("Explore any two features with the interactive scatterplot below; feature distributions and engineering are on the Feature Analysis page.")
     groups = {
         "Final seven features": FEATURE_NAMES,
         "Whole-image color": FEATURE_GROUPS["Whole-image color"],
