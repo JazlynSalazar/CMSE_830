@@ -375,51 +375,356 @@ elif page == "Dataset Exploration":
 
 elif page == "Feature Analysis":
 
-    st.title("Feature Analysis")
-
-    feature = st.selectbox(
-        "Choose Feature",
-        [
-            "avg_red",
-            "avg_green",
-            "avg_blue",
-            "brightness"
-        ]
-    )
-
-    st.subheader("Distribution")
-
-    fig = px.histogram(
-        df,
-        x=feature,
-        color="label",
-        barmode="overlay",
-        title=f"Distribution of {feature}"
-    )
-
-    st.plotly_chart(fig, use_container_width=True)
-
-    st.subheader("Comparison by Class")
-
-    fig2 = px.box(
-        df,
-        x="label",
-        y=feature,
-        color="label",
-        title=f"{feature} by Class"
-    )
-
-    st.plotly_chart(fig2, use_container_width=True)
+    st.title("Image Feature Analysis")
 
     st.markdown("""
-    ### Interpretation
+    This page explores the numerical measurements extracted
+    from healthy and powdery mildew-infected cherry leaves.
 
-    This visualization compares the selected feature between healthy
-    leaves and leaves infected with powdery mildew.
+    The final project expands the original whole-image color
+    analysis by incorporating leaf segmentation, GLCM texture,
+    and pale-region measurements.
 
-    Features showing greater separation between the groups may
-    provide stronger predictive power for machine learning models.
+    Explore how these features differ between disease categories.
     """)
+
+    # ----------------------------------
+    # DATA SELECTION
+    # ----------------------------------
+
+    st.subheader("1. Select Data for Exploration")
+
+    # Default to training observations to reflect the
+    # exploratory analysis performed during model development.
+    selected_split = st.selectbox(
+        "Choose dataset partition",
+        ["Train", "Validation", "Test", "All"],
+        index=0
+    )
+
+    if selected_split == "All":
+        feature_data = df.copy()
+    else:
+        feature_data = df[
+            df["split"] == selected_split
+        ].copy()
+
+    st.caption(
+        f"Displaying {len(feature_data)} observations. "
+        "Training data are the default because the initial "
+        "feature investigation used the training partition."
+    )
+
+    # ----------------------------------
+    # FEATURE CATEGORIES
+    # ----------------------------------
+
+    st.subheader("2. Explore Feature Distributions")
+
+    feature_groups = {
+        "Whole-Image Color": {
+            "Average Red": "avg_red",
+            "Average Green": "avg_green",
+            "Average Blue": "avg_blue",
+            "Brightness": "brightness"
+        },
+
+        "Segmented-Leaf Color": {
+            "Average Leaf Red": "leaf_avg_red",
+            "Average Leaf Green": "leaf_avg_green",
+            "Average Leaf Blue": "leaf_avg_blue",
+            "Leaf Brightness": "leaf_brightness"
+        },
+
+        "Leaf Texture": {
+            "GLCM Contrast": "leaf_contrast",
+            "GLCM Homogeneity": "leaf_homogeneity"
+        },
+
+        "Pale-Region Analysis": {
+            "Pale Leaf Fraction": "pale_fraction"
+        }
+    }
+
+    # Select a meaningful category of image measurements
+    selected_group = st.selectbox(
+        "Choose feature category",
+        list(feature_groups.keys())
+    )
+
+    # Select a measurement within the chosen category
+    group_features = feature_groups[selected_group]
+
+    selected_label = st.selectbox(
+        "Choose image feature",
+        list(group_features.keys())
+    )
+
+    selected_feature = group_features[selected_label]
+
+    # ----------------------------------
+    # FEATURE DISTRIBUTION
+    # ----------------------------------
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        fig = px.histogram(
+            feature_data,
+            x=selected_feature,
+            color="label",
+            barmode="overlay",
+            opacity=0.65,
+            nbins=35,
+            histnorm="probability density",
+            title=f"{selected_label} Distribution",
+            labels={
+                selected_feature: selected_label,
+                "label": "Condition"
+            }
+        )
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
+
+    with col2:
+
+        fig2 = px.box(
+            feature_data,
+            x="label",
+            y=selected_feature,
+            color="label",
+            points="outliers",
+            title=f"{selected_label} by Condition",
+            labels={
+                selected_feature: selected_label,
+                "label": "Condition"
+            }
+        )
+
+        fig2.update_layout(
+            showlegend=False
+        )
+
+        st.plotly_chart(
+            fig2,
+            use_container_width=True
+        )
+
+    # ----------------------------------
+    # NUMERICAL COMPARISON
+    # ----------------------------------
+
+    st.subheader("3. Numerical Feature Comparison")
+
+    summary = (
+        feature_data
+        .groupby("label")[selected_feature]
+        .agg(["count", "mean", "median", "std"])
+        .reset_index()
+    )
+
+    summary.columns = [
+        "Condition",
+        "Images",
+        "Mean",
+        "Median",
+        "Standard Deviation"
+    ]
+
+    st.dataframe(
+        summary.style.format({
+            "Mean": "{:.4f}",
+            "Median": "{:.4f}",
+            "Standard Deviation": "{:.4f}"
+        }),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # Provide context for the selected feature group
+    if selected_group == "Whole-Image Color":
+
+        st.info("""
+        These measurements include both the leaf and its
+        surrounding background.
+
+        The original midterm classifier relied on these
+        whole-image color features.
+
+        Differences in image backgrounds may influence
+        the measured RGB and brightness values.
+        """)
+
+    elif selected_group == "Segmented-Leaf Color":
+
+        st.info("""
+        These measurements use only pixels estimated
+        to belong to the leaf.
+
+        Comparing these distributions with whole-image
+        measurements helps illustrate how removing
+        background pixels changes the numerical features.
+        """)
+
+    elif selected_group == "Leaf Texture":
+
+        st.info("""
+        GLCM texture features summarize relationships
+        between neighboring grayscale pixels within
+        the segmented leaf.
+
+        Contrast measures differences between neighboring
+        intensity levels, while homogeneity measures
+        how strongly neighboring intensities resemble
+        one another.
+
+        Both features summarize texture rather than
+        directly identifying powdery mildew structures.
+        """)
+
+    elif selected_group == "Pale-Region Analysis":
+
+        st.info("""
+        Pale-region coverage estimates the fraction
+        of segmented-leaf pixels meeting predetermined
+        saturation and brightness thresholds.
+
+        This is an exploratory image feature, not a
+        validated disease severity measurement.
+
+        Bright veins, reflections, and other pale tissue
+        may also satisfy these thresholds.
+        """)
+
+    # ----------------------------------
+    # WHOLE-IMAGE VS LEAF COLOR
+    # ----------------------------------
+
+    st.subheader("4. Effect of Leaf Segmentation")
+
+    st.markdown("""
+    The original project measured color across entire
+    images, including leaf backgrounds.
+
+    The final project uses a segmentation mask to
+    calculate color measurements from leaf pixels alone.
+    """)
+
+    color_options = {
+        "Red": ("avg_red", "leaf_avg_red"),
+        "Green": ("avg_green", "leaf_avg_green"),
+        "Blue": ("avg_blue", "leaf_avg_blue"),
+        "Brightness": ("brightness", "leaf_brightness")
+    }
+
+    selected_color = st.selectbox(
+        "Choose a color measurement to compare",
+        list(color_options.keys())
+    )
+
+    whole_col, leaf_col = color_options[selected_color]
+
+    # Prepare a paired feature comparison table
+    compare_data = feature_data[
+        ["label", whole_col, leaf_col]
+    ].copy()
+
+    compare_data = compare_data.melt(
+        id_vars="label",
+        value_vars=[whole_col, leaf_col],
+        var_name="Representation",
+        value_name="Intensity"
+    )
+
+    compare_data["Representation"] = (
+        compare_data["Representation"].replace({
+            whole_col: "Whole Image",
+            leaf_col: "Segmented Leaf"
+        })
+    )
+
+    fig3 = px.box(
+        compare_data,
+        x="label",
+        y="Intensity",
+        color="Representation",
+        title=f"Whole-Image vs Leaf-Only {selected_color}",
+        labels={"label": "Condition"}
+    )
+
+    st.plotly_chart(
+        fig3,
+        use_container_width=True
+    )
+
+    st.markdown("""
+    **Interpretation:** Differences between the two
+    representations indicate that background pixels
+    influence whole-image measurements.
+
+    However, the extent of improvement in classification
+    must be established through model evaluation rather
+    than inferred from these distributions alone.
+    """)
+
+    # ----------------------------------
+    # RGB SCATTERPLOT
+    # ----------------------------------
+
+    st.subheader("5. Red vs Blue Feature Relationships")
+
+    st.markdown("""
+    This scatterplot addresses the original project
+    feedback by comparing average red and blue
+    measurements simultaneously.
+
+    Each point represents one image, colored by
+    its known condition.
+    """)
+
+    scatter_representation = st.radio(
+        "Choose color representation",
+        ["Whole Image", "Segmented Leaf"],
+        horizontal=True
+    )
+
+    if scatter_representation == "Whole Image":
+        x_feature = "avg_red"
+        y_feature = "avg_blue"
+    else:
+        x_feature = "leaf_avg_red"
+        y_feature = "leaf_avg_blue"
+
+    fig4 = px.scatter(
+        feature_data,
+        x=x_feature,
+        y=y_feature,
+        color="label",
+        opacity=0.6,
+        title=f"Red vs Blue — {scatter_representation}",
+        labels={
+            x_feature: "Average Red",
+            y_feature: "Average Blue",
+            "label": "Condition"
+        }
+    )
+
+    st.plotly_chart(
+        fig4,
+        use_container_width=True
+    )
+
+    st.caption(
+        "Overlapping points indicate that color measurements "
+        "alone may not distinguish all healthy and infected "
+        "images. The final SVM combines color with additional "
+        "texture and pale-region features."
+    )
+
 
 # ==================================
 # CORRELATION ANALYSIS
