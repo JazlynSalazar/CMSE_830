@@ -111,6 +111,7 @@ if page == "Overview":
     - Height
     """)
 
+
 # ==================================
 # DATASET EXPLORATION
 # ==================================
@@ -119,24 +120,254 @@ elif page == "Dataset Exploration":
 
     st.title("Dataset Exploration")
 
-    filter_option = st.selectbox(
-        "Filter by Class",
+    st.markdown("""
+    This page explores the cherry leaf image dataset used
+    to develop and evaluate the classification models.
+
+    The dataset contains images labeled as **Healthy**
+    or **Powdery Mildew**.
+
+    Each image was processed to extract whole-image color,
+    segmented-leaf color, texture, and pale-region features.
+    """)
+
+    # ----------------------------------
+    # DATASET OVERVIEW
+    # ----------------------------------
+
+    st.subheader("1. Dataset Overview")
+
+    total_images = len(df)
+
+    healthy_count = (df["label"] == "Healthy").sum()
+    mildew_count = (
+        df["label"] == "Powdery Mildew"
+    ).sum()
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Total Images", total_images)
+    col2.metric("Healthy Images", healthy_count)
+    col3.metric("Powdery Mildew Images", mildew_count)
+
+    # Plot the class distribution
+    class_counts = (
+        df["label"]
+        .value_counts()
+        .rename_axis("Condition")
+        .reset_index(name="Images")
+    )
+
+    fig = px.bar(
+        class_counts,
+        x="Condition",
+        y="Images",
+        color="Condition",
+        text="Images",
+        title="Distribution of Cherry Leaf Conditions"
+    )
+
+    fig.update_layout(
+        showlegend=False,
+        yaxis_title="Number of Images"
+    )
+
+    st.plotly_chart(
+        fig,
+        use_container_width=True
+    )
+
+    st.markdown("""
+    The dataset contains more powdery mildew images
+    than healthy images.
+
+    Because of this class imbalance, model evaluation
+    includes balanced accuracy and class-specific recall,
+    rather than relying only on overall accuracy.
+    """)
+
+    # ----------------------------------
+    # DATASET SPLITS
+    # ----------------------------------
+
+    st.subheader("2. Training, Validation, and Testing")
+
+    # Count images assigned to each dataset partition
+    split_order = ["Train", "Validation", "Test"]
+
+    split_counts = (
+        df["split"]
+        .value_counts()
+        .reindex(split_order, fill_value=0)
+    )
+
+    split_table = pd.DataFrame({
+        "Split": split_order,
+        "Images": split_counts.values
+    })
+
+    split_table["Percentage"] = (
+        split_table["Images"] / total_images * 100
+    )
+
+    st.dataframe(
+        split_table.style.format({
+            "Percentage": "{:.2f}%"
+        }),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # Compare disease categories within each partition
+    split_class_counts = (
+        df.groupby(["split", "label"])
+        .size()
+        .reset_index(name="Images")
+    )
+
+    fig2 = px.bar(
+        split_class_counts,
+        x="split",
+        y="Images",
+        color="label",
+        barmode="group",
+        category_orders={"split": split_order},
+        title="Class Distribution Across Dataset Splits"
+    )
+
+    fig2.update_layout(
+        xaxis_title="Dataset Split",
+        yaxis_title="Number of Images",
+        legend_title="Condition"
+    )
+
+    st.plotly_chart(
+        fig2,
+        use_container_width=True
+    )
+
+    st.caption(
+        "The original stratified 70/15/15 split was used "
+        "throughout model development. Training data were "
+        "used for model fitting, validation data for model "
+        "selection, and the held-out test set for final "
+        "evaluation."
+    )
+
+    # ----------------------------------
+    # INTERACTIVE DATA FILTERING
+    # ----------------------------------
+
+    st.subheader("3. Explore Individual Observations")
+
+    # Filter by disease category
+    selected_class = st.selectbox(
+        "Select disease category",
         ["All", "Healthy", "Powdery Mildew"]
     )
 
-    if filter_option == "All":
-        filtered_df = df
+    # Filter by dataset partition
+    selected_split = st.selectbox(
+        "Select dataset partition",
+        ["All", "Train", "Validation", "Test"]
+    )
+
+    # Start with the complete exported feature table
+    filtered_df = df.copy()
+
+    if selected_class != "All":
+        filtered_df = filtered_df[
+            filtered_df["label"] == selected_class
+        ]
+
+    if selected_split != "All":
+        filtered_df = filtered_df[
+            filtered_df["split"] == selected_split
+        ]
+
+    st.write(
+        f"Displaying {len(filtered_df)} observations."
+    )
+
+    # Display the filtered numerical measurements
+    st.dataframe(
+        filtered_df,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    # ----------------------------------
+    # DESCRIPTIVE STATISTICS
+    # ----------------------------------
+
+    st.subheader("4. Descriptive Statistics")
+
+    st.markdown("""
+    The table below summarizes the selected observations.
+
+    Values represent numerical measurements extracted
+    from the images, rather than direct measurements
+    of disease severity.
+    """)
+
+    numeric_features = [
+        "avg_red",
+        "avg_green",
+        "avg_blue",
+        "brightness",
+        "leaf_avg_red",
+        "leaf_avg_green",
+        "leaf_avg_blue",
+        "leaf_brightness",
+        "leaf_fraction",
+        "leaf_contrast",
+        "leaf_homogeneity",
+        "pale_fraction"
+    ]
+
+    # Avoid an error when a filter returns no observations
+    if filtered_df.empty:
+        st.warning(
+            "No observations match the selected filters."
+        )
+
     else:
-        filtered_df = df[df["label"] == filter_option]
+        summary_table = (
+            filtered_df[numeric_features]
+            .describe()
+            .T
+        )
 
-    st.subheader("Dataset Preview")
-    st.dataframe(filtered_df)
+        st.dataframe(
+            summary_table.style.format("{:.3f}"),
+            use_container_width=True
+        )
 
-    st.subheader("Dataset Shape")
-    st.write(filtered_df.shape)
+    # ----------------------------------
+    # DATASET LIMITATIONS
+    # ----------------------------------
 
-    st.subheader("Summary Statistics")
-    st.dataframe(filtered_df.describe())
+    st.subheader("5. Dataset Considerations")
+
+    st.info("""
+    The dataset consists of PlantVillage cherry leaf images
+    collected under relatively controlled conditions.
+
+    The images may not represent the full variation
+    encountered in natural field environments.
+
+    Differences in lighting, backgrounds, leaf appearance,
+    and symptom severity could affect model performance
+    on independently collected images.
+    """)
+
+    st.markdown("""
+    **Dataset source:**
+    [PlantVillage Dataset on Kaggle](
+    https://www.kaggle.com/datasets/abdallahalidev/plantvillage-dataset
+    )
+    """)
+
 
 # ==================================
 # FEATURE ANALYSIS
