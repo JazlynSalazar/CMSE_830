@@ -29,6 +29,10 @@ MINT = "#E6F0E3"
 INK = "#324B3C"
 GOLD = "#D988AC"
 COLORS = {"Healthy": "#6F9F79", "Powdery Mildew": "#E296B4"}
+SOURCE_COLORS = {"Whole image": "#E296B4", "Leaf only": "#6F9F79"}
+METRIC_COLORS = {"Accuracy": "#6F9F79", "Balanced accuracy": "#E296B4"}
+# A custom pink/green diverging scale for correlations (negative / zero / positive).
+CORRELATION_SCALE = [[0.0, "#6F9F79"], [0.5, "#FFFCFD"], [1.0, "#D889AB"]]
 
 st.markdown(
     """
@@ -148,7 +152,7 @@ def chart(fig, key=None):
         template="plotly_white", paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)", font=dict(color=INK, size=12),
         margin=dict(l=20, r=20, t=55, b=35),
-        legend_title_text="Condition", colorway=["#6F9F79", "#E296B4", "#B58FBF", "#8CBAA0"],
+        colorway=["#6F9F79", "#E296B4", "#B58FBF", "#8CBAA0"],
     )
     st.plotly_chart(fig, use_container_width=True, key=key)
 
@@ -287,7 +291,7 @@ elif page == "Feature Analysis":
     with b:
         feature = st.selectbox("Measurement", FEATURE_GROUPS[family],
                                format_func=lambda s: FEATURE_LABELS[s])
-    t1, t2, t3 = st.tabs(["Distributions", "Background removal", "Red × blue relationships"])
+    t1, t2, t3 = st.tabs(["Distributions", "Background removal", "Feature relationships"])
     with t1:
         a, b = st.columns(2)
         with a:
@@ -314,16 +318,37 @@ elif page == "Feature Analysis":
         wide["Representation"] = wide.Representation.replace({mapping[color][0]: "Whole image",
                                                                  mapping[color][1]: "Leaf only"})
         chart(px.box(wide, x="label", y="Intensity", color="Representation",
+                     color_discrete_map=SOURCE_COLORS,
+                     labels={"Representation": "Feature source", "label": "Leaf condition"},
                      title=f"{color}: whole image vs segmented leaf"))
         st.caption("The boxplot demonstrates how estimated background removal changes measured color, not classification performance by itself.")
     with t3:
-        representation = st.radio("Color representation", ["Whole image", "Leaf only"], horizontal=True)
-        xcol, ycol = (("avg_red", "avg_blue") if representation == "Whole image"
-                      else ("leaf_avg_red", "leaf_avg_blue"))
-        chart(px.scatter(data, x=xcol, y=ycol, color="label", opacity=.6,
-                         color_discrete_map=COLORS,
-                         title=f"Red versus blue · {representation}"))
-        st.caption("Overlapping classes motivate testing texture and pale-region features alongside color.")
+        st.markdown("Select **any two extracted measurements** to investigate how they relate. "
+                    "Healthy leaves are green; powdery mildew leaves are pink.")
+        col_x, col_y = st.columns(2)
+        with col_x:
+            xcol = st.selectbox("Horizontal axis", ALL_FEATURES, index=0,
+                                format_func=lambda name: FEATURE_LABELS[name],
+                                key="feature_relationship_x")
+        with col_y:
+            ycol = st.selectbox("Vertical axis", ALL_FEATURES, index=2,
+                                format_func=lambda name: FEATURE_LABELS[name],
+                                key="feature_relationship_y")
+        if xcol == ycol:
+            st.info("Choose two different measurements to see their relationship.")
+        else:
+            relationship = px.scatter(
+                data, x=xcol, y=ycol, color="label", opacity=0.62,
+                color_discrete_map=COLORS,
+                labels={"label": "Leaf condition", xcol: FEATURE_LABELS[xcol],
+                        ycol: FEATURE_LABELS[ycol]},
+                title=f"{FEATURE_LABELS[xcol]} vs {FEATURE_LABELS[ycol]}",
+            )
+            chart(relationship)
+            correlation = data[[xcol, ycol]].corr().iloc[0, 1]
+            st.metric("Pearson correlation (selected partition)", f"{correlation:+.3f}")
+            st.caption("Red versus blue remains available as the default comparison "
+                       "because it was requested in the midterm feedback.")
 
 elif page == "Correlation Analysis":
     heading("03 / Explore", "Relationships between features",
@@ -337,10 +362,13 @@ elif page == "Correlation Analysis":
     group = st.selectbox("Feature representation", list(groups))
     features = groups[group]
     corr = data[features].corr()
-    fig = px.imshow(corr, zmin=-1, zmax=1, color_continuous_scale="RdBu_r",
-                    text_auto=".2f", aspect="auto", title="Pearson correlations")
+    fig = px.imshow(corr, zmin=-1, zmax=1, color_continuous_scale=CORRELATION_SCALE,
+                    text_auto=".2f", aspect="auto", title="Pearson correlations",
+                    labels={"color": "Pearson r"})
     fig.update_layout(height=600 if len(features) > 7 else 520, xaxis_tickangle=-45)
     chart(fig)
+    st.caption("Green indicates negative correlations, pink indicates positive correlations, "
+               "and near-white indicates relationships close to zero.")
     pairs = corr.where(np.triu(np.ones(corr.shape, dtype=bool), k=1)).stack().reset_index()
     pairs.columns = ["Feature 1", "Feature 2", "Correlation"]
     pairs["Absolute correlation"] = pairs.Correlation.abs()
@@ -379,6 +407,8 @@ elif page == "Model Performance":
         })
         plot_df = validation.melt("Model", var_name="Metric", value_name="Score")
         chart(px.bar(plot_df, x="Model", y="Score", color="Metric", barmode="group",
+                     color_discrete_map=METRIC_COLORS,
+                     labels={"Metric": "Evaluation metric", "Score": "Validation score"},
                      range_y=[0, 1], title="Feature representation comparison"))
         st.dataframe(validation.style.format({"Accuracy": "{:.2%}", "Balanced accuracy": "{:.2%}"}),
                      hide_index=True, use_container_width=True)
@@ -439,7 +469,20 @@ elif page == "Live Prediction":
                         f'<h2 style="margin:0.2rem 0 !important;">{prediction}</h2>'
                         '<span class="small-muted">Based on the seven engineered features below.</span></div>',
                         unsafe_allow_html=True)
-            st.caption("This is a categorical prediction, not a calibrated percentage confidence or diagnosis.")
+            # The original SVM was fitted without probability calibration. A signed
+            # decision margin can be displayed, but it must not be called a probability.
+            st.caption("Prediction is categorical. The existing SVM does not provide a calibrated confidence percentage.")
+            pale_col, margin_col = st.columns(2)
+            with pale_col:
+                st.metric("❀ Estimated pale leaf area", f"{features['pale_fraction']:.1%}")
+                st.caption("Percentage of segmented leaf pixels passing fixed pale-color thresholds; not disease severity.")
+            with margin_col:
+                if hasattr(model, "decision_function"):
+                    # Binary decision margins have direction determined by classes_.
+                    margin = float(np.ravel(model.decision_function(input_df))[0])
+                    st.metric("SVM decision margin", f"{abs(margin):.3f}")
+                    st.caption("Distance-like model score: larger magnitudes are farther from the decision boundary. "
+                               "Not a percentage, probability, or validated confidence.")
             t1, t2, t3 = st.tabs(["Image processing", "Measured features", "Method & limitations"])
             with t1:
                 cols = st.columns(3)
