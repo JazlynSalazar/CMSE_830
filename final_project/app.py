@@ -115,6 +115,20 @@ except (FileNotFoundError, OSError, ValueError) as error:
     st.code(str(error))
     st.stop()
 
+# Optional companion probability model; original classification stays unchanged.
+@st.cache_resource(show_spinner="Loading probability estimator…")
+def load_calibrated_model():
+    path = BASE_DIR / "models" / "cherry_svm_calibrated.joblib"
+    if not path.is_file():
+        return None
+    return joblib.load(path)
+
+try:
+    calibrated_model = load_calibrated_model()
+except (OSError, ValueError, ImportError) as error:
+    st.warning("Calibrated probability estimator could not be loaded; categorical prediction remains available.")
+    calibrated_model = None
+
 if model_features != FEATURE_NAMES:
     st.error("The saved model's feature order does not match image_features.py.")
     st.stop()
@@ -469,20 +483,35 @@ elif page == "Live Prediction":
                         f'<h2 style="margin:0.2rem 0 !important;">{prediction}</h2>'
                         '<span class="small-muted">Based on the seven engineered features below.</span></div>',
                         unsafe_allow_html=True)
-            # The original SVM was fitted without probability calibration. A signed
-            # decision margin can be displayed, but it must not be called a probability.
-            st.caption("Prediction is categorical. The existing SVM does not provide a calibrated confidence percentage.")
-            pale_col, margin_col = st.columns(2)
+            # Preserve the originally validated SVM prediction; display separate
+            # cross-validated calibrated probabilities only when exported.
+            pale_col, probability_col = st.columns(2)
             with pale_col:
                 st.metric("❀ Estimated pale leaf area", f"{features['pale_fraction']:.1%}")
-                st.caption("Percentage of segmented leaf pixels passing fixed pale-color thresholds; not disease severity.")
-            with margin_col:
-                if hasattr(model, "decision_function"):
-                    # Binary decision margins have direction determined by classes_.
-                    margin = float(np.ravel(model.decision_function(input_df))[0])
-                    st.metric("SVM decision margin", f"{abs(margin):.3f}")
-                    st.caption("Distance-like model score: larger magnitudes are farther from the decision boundary. "
-                               "Not a percentage, probability, or validated confidence.")
+                st.caption("Fraction of segmented leaf pixels passing the pale-color thresholds. Not measured disease severity.")
+            with probability_col:
+                if calibrated_model is not None:
+                    classes = list(calibrated_model.classes_)
+                    if set(classes) != {"Healthy", "Powdery Mildew"}:
+                        st.error("Calibrated model has unexpected class labels.")
+                    else:
+                        probs = calibrated_model.predict_proba(input_df)[0]
+                        p_mildew = float(probs[classes.index("Powdery Mildew")])
+                        p_predicted = float(probs[classes.index(prediction)])
+                        st.metric("Estimated probability of powdery mildew", f"{p_mildew:.1%}")
+                        st.progress(float(np.clip(p_mildew, 0.0, 1.0)))
+                        st.caption(f"Estimated probability of the displayed class ({prediction}): {p_predicted:.1%}. "
+                                   "Calibrated using cross-validation on development data, not guaranteed confidence.")
+                        calibrated_label = str(calibrated_model.predict(input_df)[0])
+                        if calibrated_label != prediction:
+                            st.warning("The probability estimator and the original classifier disagree on this image. "
+                                       "Treat this prediction with additional caution.")
+                else:
+                    st.metric("Estimated disease probability", "Not calibrated yet")
+                    st.caption("Upload models/cherry_svm_calibrated.joblib to show an estimated probability. "
+                               "The existing SVM does not output calibrated probabilities.")
+            st.caption("The classification above comes from the original final SVM (96.15% held-out test accuracy). "
+                       "The companion probability estimator is a separate, calibrated model.")
             t1, t2, t3 = st.tabs(["Image processing", "Measured features", "Method & limitations"])
             with t1:
                 cols = st.columns(3)
