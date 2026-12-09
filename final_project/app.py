@@ -72,6 +72,7 @@ model, model_features = load_model()
 page = st.sidebar.radio("Navigation", ["Overview", "Dataset Exploration", "Feature Analysis", "Correlation Analysis",
         "Model Performance", "Live Prediction", "Conclusions"])
 
+
 # ==================================
 # OVERVIEW
 # ==================================
@@ -80,36 +81,201 @@ if page == "Overview":
 
     st.title("Cherry Leaf Powdery Mildew Detection")
 
-    st.write("""This project uses image analysis and machine learning to classify cherry leaves as healthy or 
-    infected with powdery mildew.""")
+    st.markdown("""
+    ### Exploring Plant Disease Through Image Analysis
 
-    healthy_count = (df["label"] == "Healthy").sum()
-    mildew_count = (df["label"] == "Powdery Mildew").sum()
+    This application investigates how image processing and
+    machine learning can distinguish healthy cherry leaves
+    from those infected with powdery mildew.
+
+    The project builds upon an initial analysis of whole-image
+    color measurements by incorporating leaf segmentation,
+    texture analysis, and pale-region detection.
+
+    The application allows users to explore the dataset,
+    investigate image features, compare classification
+    models, and classify uploaded cherry leaf images.
+    """)
+
+    # ----------------------------------
+    # RESEARCH QUESTION
+    # ----------------------------------
+
+    st.subheader("1. Research Question")
+
+    st.info("""
+    To what extent does isolating leaf tissue and incorporating
+    color, texture, and disease-associated image features
+    improve cherry powdery mildew classification compared
+    with models using whole-image color measurements?
+    """)
+
+    # ----------------------------------
+    # INTENDED AUDIENCE
+    # ----------------------------------
+
+    st.subheader("2. Intended Audience")
+
+    st.markdown("""
+    This application is intended primarily for:
+
+    - Plant science researchers and students interested
+      in image-based disease classification.
+    - Data science students exploring feature engineering,
+      image processing, and machine learning.
+    - Educators demonstrating how numerical image features
+      can support plant health research.
+
+    The application is an educational and exploratory tool,
+    not a replacement for professional plant disease diagnosis.
+    """)
+
+    # ----------------------------------
+    # DATASET OVERVIEW
+    # ----------------------------------
+
+    st.subheader("3. Dataset Overview")
+
+    total_images = len(df)
+
+    healthy_count = (
+        df["label"] == "Healthy"
+    ).sum()
+
+    mildew_count = (
+        df["label"] == "Powdery Mildew"
+    ).sum()
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric("Healthy Images", healthy_count)
-    col2.metric("Diseased Images", mildew_count)
-    col3.metric("Total Images", len(df))
+    col1.metric("Total Images", total_images)
+    col2.metric("Healthy", healthy_count)
+    col3.metric("Powdery Mildew", mildew_count)
 
-    st.subheader("Dataset Composition")
+    # Display the dataset class distribution
+    class_counts = (
+        df["label"]
+        .value_counts()
+        .rename_axis("Condition")
+        .reset_index(name="Images")
+    )
 
-    label_counts = df["label"].value_counts()
+    fig = px.pie(
+        class_counts,
+        names="Condition",
+        values="Images",
+        hole=0.4,
+        title="Cherry Leaf Dataset Composition"
+    )
 
-    fig = px.pie(values=label_counts.values, names=label_counts.index, title="Healthy vs Powdery Mildew")
+    st.plotly_chart(
+        fig,
+        use_container_width=True
+    )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.caption(
+        "Images were obtained from the PlantVillage dataset. "
+        "The analysis uses 1,906 labeled cherry leaf images."
+    )
 
-    st.subheader("Features Used")
+    # ----------------------------------
+    # METHODOLOGY
+    # ----------------------------------
+
+    st.subheader("4. Analytical Workflow")
 
     st.markdown("""
-    - Average Red
-    - Average Green
-    - Average Blue
-    - Brightness
-    - Width
-    - Height
+    The final project follows a reproducible image-analysis
+    and machine-learning workflow.
     """)
+
+    workflow = pd.DataFrame({
+        "Stage": [
+            "1. Data Preparation",
+            "2. Exploratory Analysis",
+            "3. Leaf Segmentation",
+            "4. Feature Extraction",
+            "5. Model Comparison",
+            "6. Final Evaluation"
+        ],
+
+        "Description": [
+            "Inspect and partition the image dataset.",
+            "Explore RGB, brightness, and class differences.",
+            "Estimate leaf regions and remove background pixels.",
+            "Calculate leaf color, GLCM texture, and pale coverage.",
+            "Compare four SVM feature representations.",
+            "Evaluate the selected model on held-out test images."
+        ]
+    })
+
+    st.dataframe(
+        workflow,
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # ----------------------------------
+    # FINAL MODEL SUMMARY
+    # ----------------------------------
+
+    st.subheader("5. Final Classification Model")
+
+    st.markdown("""
+    Four feature representations were compared using
+    Support Vector Machine classifiers.
+
+    The selected final model combines seven measurements:
+
+    - Average leaf red, green, and blue
+    - Leaf brightness
+    - GLCM contrast
+    - GLCM homogeneity
+    - Pale-region coverage
+    """)
+
+    m1, m2, m3 = st.columns(3)
+
+    m1.metric("Test Accuracy", "96.15%")
+    m2.metric("Balanced Accuracy", "96.00%")
+    m3.metric("Accuracy Improvement", "+22.03 pp")
+
+    st.caption(
+        "The improvement compares the selected leaf-feature "
+        "SVM against a whole-image color SVM on the same "
+        "286-image held-out test dataset."
+    )
+
+    # ----------------------------------
+    # APPLICATION NAVIGATION
+    # ----------------------------------
+
+    st.subheader("6. Explore the Application")
+
+    st.markdown("""
+    **Dataset Exploration:** Examine the dataset,
+    class distribution, and training/validation/test partitions.
+
+    **Feature Analysis:** Explore whole-image color,
+    segmented-leaf color, texture, and pale-region measurements.
+
+    **Correlation Analysis:** Investigate relationships
+    and redundancy among numerical image features.
+
+    **Model Performance:** Compare validation results,
+    final test accuracy, and classification errors.
+
+    **Live Prediction:** Upload a cherry leaf image,
+    visualize segmentation, and generate a disease prediction.
+
+    **Conclusions:** Review the major findings,
+    limitations, and directions for future research.
+    """)
+
+    st.info(
+        "Use the sidebar to navigate between the "
+        "interactive analysis pages."
+    )
 
 
 # ==================================
@@ -1277,32 +1443,6 @@ elif page == "Model Performance":
     """)
 
 
-# ==================================
-# CONCLUSIONS
-# ==================================
-
-elif page == "Conclusions":
-
-    st.title("Conclusions")
-
-    st.markdown("""
-    ## Summary
-
-    This project demonstrates the application of machine learning techniques
-    for detecting powdery mildew in cherry leaves.
-
-    The analysis revealed that certain image features, particularly brightness
-    and average RGB values, are strong indicators of leaf health.
-
-    The trained Support Vector Machine (SVM) model achieved a test accuracy
-    of 74.9%, indicating its effectiveness in classifying leaf conditions.
-
-    ## Future Work
-
-    - Collect more diverse datasets to improve model generalization.
-    - Experiment with deep learning approaches for potentially better performance.
-    - Implement real-time detection capabilities for practical applications.
-    """)
 
 # ==================================
 # LIVE PREDICTION
@@ -1535,63 +1675,206 @@ elif page == "Conclusions":
     st.title("Project Conclusions")
 
     st.markdown("""
-    ## Summary
-
-    This project developed a machine learning system for
-    classifying cherry leaves as either Healthy or infected
-    with Powdery Mildew.
-
-    Image features were extracted from each leaf image,
-    including average red, green, blue, and brightness
-    values. These features were analyzed through
-    exploratory data analysis and used to train machine
-    learning models.
+    This project examined whether isolating cherry leaf
+    tissue and incorporating additional image measurements
+    could improve classification of healthy and powdery
+    mildew-infected images.
     """)
+
+    # ----------------------------------
+    # RESEARCH FINDINGS
+    # ----------------------------------
+
+    st.subheader("1. Key Findings")
 
     st.markdown("""
-    ## Key Findings
+    **Leaf segmentation improved classification.**
 
-    - The dataset contained 1,906 cherry leaf images.
-    - Healthy leaves and infected leaves showed measurable
-      differences in color and brightness features.
-    - Correlation analysis revealed strong relationships
-      between brightness and RGB values.
-    - Multiple machine learning models were evaluated,
-      including Logistic Regression, Random Forest, and
-      Support Vector Machine.
-    - The Support Vector Machine achieved the highest
-      classification accuracy of 74.9%.
+    Removing background pixels and calculating color
+    measurements directly from leaf tissue improved
+    validation performance compared with whole-image color.
+
+    **Texture provided additional information.**
+
+    Incorporating GLCM contrast and homogeneity substantially
+    improved validation accuracy and class-specific recall.
+
+    **Pale-region coverage provided a smaller improvement.**
+
+    Adding the pale-region fraction improved validation
+    performance beyond leaf color and texture alone,
+    particularly for identifying infected images.
+
+    **Combining features produced the strongest model.**
+
+    The selected seven-feature SVM achieved the highest
+    validation balanced accuracy among the four
+    representations investigated.
     """)
+
+    # ----------------------------------
+    # FINAL TEST RESULTS
+    # ----------------------------------
+
+    st.subheader("2. Final Model Performance")
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Final Test Accuracy", "96.15%")
+    col2.metric("Balanced Accuracy", "96.00%")
+    col3.metric("Correct Classifications", "275 / 286")
 
     st.markdown("""
-    ## Model Performance
+    The final model correctly classified 275 of the
+    286 held-out test images.
 
-    The final Support Vector Machine model achieved:
+    Of the 11 incorrect predictions:
 
-    - Accuracy: 74.9%
-    - Precision: 76.0%
-    - Recall: 75.0%
-    - F1 Score: 74.0%
+    - Seven healthy images were classified as infected.
+    - Four infected images were classified as healthy.
 
-    These results demonstrate that simple image-derived
-    color features can effectively distinguish between
-    healthy leaves and leaves infected with powdery mildew.
+    Healthy-leaf recall was 94.53%, while powdery mildew
+    recall was 97.47%.
     """)
 
-    st.markdown("""
-    ## Future Improvements
+    # ----------------------------------
+    # IMPROVEMENT OVER ORIGINAL MODEL
+    # ----------------------------------
 
-    Future work could improve performance by:
+    st.subheader("3. Improvement Over Whole-Image Color")
 
-    - Incorporating texture-based image features.
-    - Increasing the size of the training dataset.
-    - Testing additional machine learning algorithms.
-    - Implementing deep learning approaches such as
-      Convolutional Neural Networks (CNNs).
-    - Deploying the application to a cloud environment
-      for public use.
-    """)
+    comparison = pd.DataFrame({
+        "Feature Representation": [
+            "Whole-Image Color",
+            "Selected Leaf Features"
+        ],
+        "Test Accuracy": [
+            212 / 286,
+            275 / 286
+        ]
+    })
 
-    st.success(
-        "The project successfully demonstrates an end-to-end machine learning workflow, including data exploration, feature engineering, model evaluation, and deployment through an interactive Streamlit application."
+    fig = px.bar(
+        comparison,
+        x="Feature Representation",
+        y="Test Accuracy",
+        color="Feature Representation",
+        text_auto=".1%",
+        range_y=[0, 1],
+        title="Final Test Accuracy Comparison"
     )
+
+    fig.update_layout(showlegend=False)
+
+    st.plotly_chart(
+        fig,
+        use_container_width=True
+    )
+
+    st.success("""
+    The expanded leaf-feature model improved held-out
+    test accuracy by 22.03 percentage points compared
+    with the original whole-image color representation.
+    """)
+
+    st.markdown("""
+    This improvement reflects the combined contribution
+    of the expanded image-processing workflow.
+
+    Because the selected model incorporates multiple
+    changes, the full improvement cannot be attributed
+    to any one feature alone.
+    """)
+
+    # ----------------------------------
+    # LIMITATIONS
+    # ----------------------------------
+
+    st.subheader("4. Project Limitations")
+
+    st.markdown("""
+    **Dataset generalizability**
+
+    All images originated from the PlantVillage dataset.
+    Results on held-out images from this dataset may not
+    represent performance on independent field photographs.
+
+    **Leaf segmentation**
+
+    The segmentation algorithm generally isolates
+    leaf tissue but may retain shadows, exclude small
+    leaf regions, or produce imperfect boundaries.
+
+    **Pale-region measurement**
+
+    Pale-region coverage is based on color thresholds.
+    Pale veins, lighting effects, and natural variation
+    may be detected alongside disease-associated tissue.
+
+    This measurement is not a validated estimate of
+    powdery mildew severity.
+
+    **Classification errors**
+
+    Some healthy and infected images have overlapping
+    color and texture characteristics.
+
+    The final model made 11 incorrect predictions,
+    demonstrating that high accuracy does not eliminate
+    uncertainty.
+    """)
+
+    # ----------------------------------
+    # FUTURE DIRECTIONS
+    # ----------------------------------
+
+    st.subheader("5. Future Research")
+
+    st.markdown("""
+    Future investigations could include:
+
+    - Evaluating the classifier on independently
+      collected cherry leaf photographs.
+    - Quantitatively evaluating leaf segmentation
+      against manually annotated masks.
+    - Investigating more detailed localization of
+      disease-associated image regions.
+    - Exploring PCA to examine redundancy and
+      dimensionality reduction among extracted features.
+    - Comparing the current feature-based SVM with
+      other classification approaches using a separate
+      experimental design.
+
+    These directions extend beyond the present
+    project's primary research question.
+    """)
+
+    # ----------------------------------
+    # FINAL INTERPRETATION
+    # ----------------------------------
+
+    st.subheader("6. Overall Conclusion")
+
+    st.markdown("""
+    The results demonstrate that meaningful feature
+    engineering can improve image-based plant disease
+    classification.
+
+    Moving beyond whole-image color measurements to
+    segmented-leaf color, texture, and pale-region
+    features increased classification accuracy and
+    improved recognition of both disease categories.
+
+    The project illustrates how image processing,
+    exploratory analysis, and machine learning can
+    be integrated into a reproducible data product
+    for plant science research and education.
+    """)
+
+    st.info("""
+    This application is intended for educational
+    exploration and research demonstration.
+
+    Predictions should not be treated as definitive
+    plant disease diagnoses.
+    """)
