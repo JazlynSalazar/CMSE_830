@@ -17,53 +17,73 @@ from PIL import Image, UnidentifiedImageError
 from image_features import FEATURE_NAMES, extract_prediction_features
 
 st.set_page_config(
-    page_title="Cherry Leaf Lab | CMSE 830",
-    page_icon="🌿",
+    page_title="Cherry Leaf Powdery Mildew Detection | CMSE 830",
+    page_icon="🌸",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-GREEN = "#386B58"
-MINT = "#DCECE2"
-INK = "#21352B"
-GOLD = "#B67C41"
-COLORS = {"Healthy": "#4F8871", "Powdery Mildew": "#BE8163"}
+GREEN = "#568567"
+MINT = "#E6F0E3"
+INK = "#324B3C"
+GOLD = "#D988AC"
+COLORS = {"Healthy": "#6F9F79", "Powdery Mildew": "#E296B4"}
 
 st.markdown(
     """
 <style>
-/* App-wide surface and readable typography. */
-.stApp {background: #F7F8F4; color: #21352B;}
-[data-testid="stAppViewContainer"] > .main {background: #F7F8F4;}
-.block-container {max-width: 1240px; padding-top: 2.1rem; padding-bottom: 3rem;}
-h1, h2, h3 {letter-spacing: -.025em; color: #21352B;}
-h1 {font-size: clamp(2rem, 3.2vw, 3rem) !important; line-height: 1.1;}
-h2 {font-size: 1.45rem !important; margin-top: .4rem !important;}
-h3 {font-size: 1.05rem !important;}
-p, li {line-height: 1.6;}
-[data-testid="stSidebar"] {background: #EAF0E9; border-right: 1px solid #D8E2D8;}
-[data-testid="stSidebar"] .stRadio label {font-weight: 500;}
-[data-testid="stMetric"] {background: white; padding: 1rem 1.1rem; border: 1px solid #E2E8DF; border-radius: 15px; min-height: 104px;}
-[data-testid="stMetricLabel"] {color: #657669;}
-[data-testid="stMetricValue"] {color: #21352B; font-weight: 750;}
-[data-testid="stVerticalBlockBorderWrapper"] {border-color: #DFE7DD;}
-[data-testid="stFileUploader"] {background: white; border-radius: 15px;}
-div.stButton > button[kind="primary"] {background: #386B58; color: white; border-radius: 10px; border: none;}
-[data-testid="stAlert"] {border-radius: 12px;}
-.hero {background: linear-gradient(115deg, #244C3B 0%, #3D745B 68%, #6A9577 100%); color: #FFF; border-radius: 22px; padding: 2.3rem 2.3rem 2rem; margin-bottom: 1.4rem;}
-.hero h1 {color: white !important; margin: .55rem 0 .8rem;}
-.hero p {color: #E9F1EA; max-width: 720px; font-size: 1.03rem;}
-.eyebrow {font-size: .77rem; font-weight: 750; text-transform: uppercase; letter-spacing: .16em; opacity: .83;}
-.section-kicker {font-size: .77rem; font-weight: 750; color: #678374; letter-spacing: .14em; text-transform: uppercase; margin-bottom: .15rem;}
-.info-panel {background: #FFF; border: 1px solid #DEE8DD; border-radius: 16px; padding: 1.25rem 1.35rem; margin: .6rem 0 1rem;}
-.info-panel b {color: #2B6048;}
-.soft-panel {background: #EEF4ED; border: 1px solid #DCE8D9; border-radius: 15px; padding: 1.1rem 1.25rem; margin: .7rem 0 1.15rem;}
-.result-positive {background: #E6F2E9; border-left: 5px solid #4F8871; border-radius: 14px; padding: 1.25rem; margin: 1rem 0;}
-.result-warning {background: #FCF0E9; border-left: 5px solid #BE8163; border-radius: 14px; padding: 1.25rem; margin: 1rem 0;}
-.mini-heading {font-size: .85rem; font-weight: 750; color: #3E6250;}
-.small-muted {font-size: .86rem; color: #65776A;}
-hr {border-color: #DFE7DD;}
+/* Soft botanical pink and sage, consistently readable on a light background. */
+:root { --rose: #E296B4; --rose-dark: #AC5679; --green: #568567;
+        --ink: #324B3C; --sage: #E6F0E3; --surface: #FFFCFD; }
+.stApp, [data-testid="stAppViewContainer"] > .main {
+    background: linear-gradient(180deg,#FFF9FB 0%,#FDF9F8 48%,#F5F9F3 100%);
+    color: var(--ink);
+}
+.block-container {max-width: 1200px; padding-top: 2rem; padding-bottom: 3rem;}
+h1,h2,h3 {letter-spacing:-.018em; color:#365443;}
+h1 {font-size:clamp(1.9rem,3vw,2.65rem)!important; line-height:1.2;}
+h2 {font-size:1.4rem!important;}
+h3 {font-size:1.08rem!important;}
+p,li {line-height:1.6;}
+[data-testid="stSidebar"] {background:#FCEBF1; border-right:1px solid #EBCFD9;}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {color:#526B59;}
+[data-testid="stSidebar"] [role="radiogroup"] label {border-radius:10px;}
+[data-testid="stMetric"] {background:#FFFDFE; padding:1rem 1.1rem;
+    border:1px solid #EFDDE5; border-radius:18px; min-height:106px;
+    box-shadow:0 2px 11px rgba(143,88,112,.045);}
+[data-testid="stMetricLabel"] {color:#6D786E;}
+[data-testid="stMetricValue"] {color:#41634E; font-weight:730;}
+[data-testid="stVerticalBlockBorderWrapper"] {border-color:#EEDCE2;}
+[data-testid="stFileUploader"] {background:#FFFCFD; border-radius:17px;}
+[data-testid="stAlert"] {border-radius:14px;}
+[data-testid="stTabs"] button[aria-selected="true"] {color:#A85075; border-color:#D988AC;}
+button[kind="primary"], div.stButton > button[kind="primary"] {
+    background:#568567!important; color:#FFF!important; border-radius:10px; border:none;}
+.hero {background:linear-gradient(118deg,#F9DCE8 0%,#FFF0F4 54%,#E2EFE2 100%);
+    border:1px solid #ECCEDB; color:#365443; border-radius:24px;
+    padding:2.25rem 2.3rem 2rem; margin-bottom:1.5rem;
+    box-shadow:0 5px 24px rgba(168,80,117,.055);}
+.hero h1 {color:#365443!important; margin:.6rem 0 .8rem;}
+.hero p {color:#4D6D58; max-width:790px; font-size:1.04rem;}
+.eyebrow {font-size:.78rem; font-weight:750; text-transform:uppercase;
+    letter-spacing:.13em; color:#A85075;}
+.section-kicker {font-size:.81rem; font-weight:750; color:#B46B8E;
+    letter-spacing:.1em; margin-bottom:.3rem;}
+.info-panel {background:#FFFDFE; border:1px solid #EEDCE5;
+    border-radius:17px; padding:1.2rem 1.4rem; margin:.6rem 0 1rem;}
+.info-panel b {color:#A85075;}
+.soft-panel {background:#F7EDF1; border:1px solid #EBD6E0;
+    border-radius:17px; padding:1.1rem 1.3rem; margin:.7rem 0 1.2rem;}
+.result-positive {background:#E7F1E5; border-left:5px solid #6F9F79;
+    border-radius:16px; padding:1.3rem; margin:1rem 0;}
+.result-warning {background:#FCE9F1; border-left:5px solid #D988AC;
+    border-radius:16px; padding:1.3rem; margin:1rem 0;}
+.mini-heading {font-size:.83rem; font-weight:750; color:#9C587A;}
+.small-muted {font-size:.87rem; color:#607569;}
+.flower-rule {text-align:center; letter-spacing:.6rem; color:#C77E9D;
+    font-size:1.1rem; margin:.3rem 0 1.1rem;}
+hr {border-color:#EBD7DF;}
 </style>
 """,
     unsafe_allow_html=True,
@@ -116,7 +136,7 @@ FEATURE_GROUPS = {
 
 
 def heading(kicker, title, description=""):
-    st.markdown(f'<div class="section-kicker">{kicker}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="section-kicker">❀ &nbsp;{kicker}</div>', unsafe_allow_html=True)
     st.title(title)
     if description:
         st.write(description)
@@ -127,7 +147,7 @@ def chart(fig, key=None):
         template="plotly_white", paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)", font=dict(color=INK, size=12),
         margin=dict(l=20, r=20, t=55, b=35),
-        legend_title_text="Condition",
+        legend_title_text="Condition", colorway=["#6F9F79", "#E296B4", "#B58FBF", "#8CBAA0"],
     )
     st.plotly_chart(fig, use_container_width=True, key=key)
 
@@ -141,22 +161,23 @@ def filtered_split(key, default="Train"):
 PAGES = ["Overview", "Dataset Exploration", "Feature Analysis", "Correlation Analysis",
          "Model Performance", "Live Prediction", "Conclusions"]
 with st.sidebar:
-    st.markdown("### 🌿 Cherry Leaf Lab")
-    st.caption("CMSE 830 · Final Data Product")
+    st.markdown("### ˚˖𓍢ִ໋❀ Cherry Leaf Powdery Mildew Detection")
+    st.caption("🌿 CMSE 830 · Final Data Product")
     st.divider()
     page = st.radio("Explore", PAGES, label_visibility="collapsed")
     st.divider()
-    st.markdown("**Selected model**")
+    st.markdown("**❀ Selected model**")
     st.caption("RBF SVM · 7 leaf features")
-    st.markdown("**96.15%** test accuracy")
+    st.markdown("**96.15%** test accuracy  🌸")
     st.caption("286 held-out PlantVillage images")
     st.markdown('<p class="small-muted">Educational analysis, not a diagnostic service.</p>', unsafe_allow_html=True)
 
 
 if page == "Overview":
-    st.markdown("""<div class="hero"><div class="eyebrow">Plant science × machine learning</div>
-    <h1>See beyond the leaf.</h1>
-    <p>Explore how isolating leaf tissue, measuring texture, and examining pale regions can improve image-based cherry powdery mildew classification.</p>
+    st.markdown("""<div class="hero"><div class="eyebrow">˚˖𓍢ִ໋❀ &nbsp; Plant science × machine learning</div>
+    <h1>Cherry Leaf Powdery Mildew Detection</h1>
+    <p>Explore how isolating leaf tissue, measuring texture, and examining pale regions can improve image-based cherry powdery mildew classification. 🌿</p>
+    <div style="color:#B66E92;font-size:1.15rem;margin-top:.55rem;">✿ &nbsp; ❀ &nbsp; ✿</div>
     </div>""", unsafe_allow_html=True)
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Images", f"{len(df):,}")
@@ -186,19 +207,19 @@ if page == "Overview":
         st.markdown("""<div class="soft-panel"><b>Who is this for?</b><p>Plant science students,
         researchers, and educators exploring image-processing methods. This is an educational
         classification demonstration, not a confirmed diagnosis.</p></div>""", unsafe_allow_html=True)
-    st.subheader("Where to explore next")
+    st.subheader("❀ Where to explore next")
     c1, c2, c3 = st.columns(3)
     with c1:
         with st.container(border=True):
-            st.markdown("#### 🔬 Explore features")
+            st.markdown("#### 🌷 Explore features")
             st.write("Compare whole-image, leaf-only, texture, and pale measurements.")
     with c2:
         with st.container(border=True):
-            st.markdown("#### 📊 Compare models")
+            st.markdown("#### ❀ Compare models")
             st.write("See what improved from the midterm baseline to the final SVM.")
     with c3:
         with st.container(border=True):
-            st.markdown("#### 📷 Try a prediction")
+            st.markdown("#### 🌿 Try a prediction")
             st.write("Upload a leaf photo and inspect the image-processing pipeline.")
     st.caption("Dataset: PlantVillage (Cherry healthy and powdery mildew categories).")
 
@@ -238,7 +259,7 @@ elif page == "Dataset Exploration":
         if category != "All":
             subset = subset[subset.label == category]
         if split_choice != "All":
-            subset = subset[subset.split == split_choice]
+            subset = subset[subset["split"] == split_choice]
         st.caption(f"{len(subset):,} matching records")
         st.dataframe(subset, use_container_width=True, hide_index=True, height=360)
         with st.expander("Summary statistics"):
@@ -358,7 +379,7 @@ elif page == "Model Performance":
                                    "Balanced accuracy": [((67/128)+(145/158))/2, ((121/128)+(154/158))/2]})
         chart(px.bar(comparison, x="Model", y="Accuracy", color="Model", text_auto=".1%",
                      range_y=[0, 1], title="Held-out test accuracy",
-                     color_discrete_sequence=[GOLD, GREEN]))
+                     color_discrete_sequence=["#E296B4", "#6F9F79"]))
         st.dataframe(comparison.style.format({"Accuracy": "{:.2%}", "Balanced accuracy": "{:.2%}"}),
                      hide_index=True, use_container_width=True)
         st.success("The final leaf-feature workflow improved accuracy by 22.03 percentage points on the same held-out test images.")
@@ -366,7 +387,7 @@ elif page == "Model Performance":
                     "Final leaf-feature model": np.array([[121, 7], [4, 154]])}
         selected = st.radio("Confusion matrix", list(matrices), index=1, horizontal=True)
         fig = px.imshow(matrices[selected], text_auto=True, x=["Healthy", "Powdery Mildew"],
-                        y=["Healthy", "Powdery Mildew"], color_continuous_scale="Greens",
+                        y=["Healthy", "Powdery Mildew"], color_continuous_scale=[[0,"#FFF5F9"],[0.5,"#E8B8CD"],[1,"#A75D80"]],
                         labels={"x": "Predicted condition", "y": "Actual condition", "color": "Images"},
                         title=selected)
         chart(fig)
@@ -402,7 +423,7 @@ elif page == "Live Prediction":
             prediction = str(model.predict(input_df)[0])
             if prediction not in {"Healthy", "Powdery Mildew"}:
                 raise ValueError(f"Unexpected model category: {prediction}")
-            st.subheader("Prediction")
+            st.subheader("❀ Your leaf prediction")
             style = "result-positive" if prediction == "Healthy" else "result-warning"
             st.markdown(f'<div class="{style}"><div class="mini-heading">MODEL CLASSIFICATION</div>'
                         f'<h2 style="margin:0.2rem 0 !important;">{prediction}</h2>'
@@ -420,10 +441,10 @@ elif page == "Live Prediction":
                     st.image(isolated, caption="Estimated isolated leaf", use_container_width=True)
                 st.caption("The mask estimates foreground leaf tissue; it does not locate disease.")
                 overlay = resized.copy()
-                overlay[pale_mask] = (.5 * resized[pale_mask].astype(float) + .5 * np.array([255, 82, 65])).astype(np.uint8)
+                overlay[pale_mask] = (.5 * resized[pale_mask].astype(float) + .5 * np.array([231, 114, 167])).astype(np.uint8)
                 l, r = st.columns([1.25, 1])
                 with l:
-                    st.image(overlay, caption="Pale pixels highlighted in coral", use_container_width=True)
+                    st.image(overlay, caption="Pale pixels highlighted in pink", use_container_width=True)
                 with r:
                     st.metric("Estimated pale fraction", f"{features['pale_fraction']:.1%}")
                     st.markdown("Pale pixels satisfy fixed saturation and brightness thresholds. Veins and reflected light may also be highlighted.")
@@ -472,4 +493,4 @@ elif page == "Conclusions":
         st.markdown("""<div class="info-panel"><b>Where to go next</b><p>Test independent field
         images; evaluate segmentation against hand-labeled masks; investigate localized symptom
         representations and PCA as a separate exploratory extension.</p></div>""", unsafe_allow_html=True)
-    st.caption("CMSE 830 final project · PlantVillage image analysis · Educational use only")
+    st.caption("˚˖𓍢ִ໋❀  CMSE 830 final project · PlantVillage image analysis · Educational use only")
