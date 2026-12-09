@@ -1,10 +1,12 @@
 
 from pathlib import Path
+from io import BytesIO
 
 import streamlit as st
 import pandas as pd
 import numpy as np
-import plotly.express as px
+import plotly.express as px\
+from PIL import Image
 import joblib
 
 from image_features import (FEATURE_NAMES, extract_prediction_features)
@@ -338,119 +340,221 @@ elif page == "Conclusions":
 
 elif page == "Live Prediction":
 
-    st.title("Cherry Leaf Disease Detection System")
+    st.title("Cherry Leaf Disease Prediction")
 
     st.markdown("""
-    Upload a cherry leaf image to determine whether the leaf is healthy
-    or infected with powdery mildew using a trained Support Vector
-    Machine (SVM) model.
+    Upload a cherry leaf image to classify it as **Healthy**
+    or **Powdery Mildew** using the final trained SVM.
+
+    The application segments the leaf, extracts color and
+    texture measurements, and identifies pale regions.
     """)
 
+    # Allow users to upload common image formats
     uploaded_file = st.file_uploader(
-        "Choose an image",
+        "Upload a cherry leaf image",
         type=["jpg", "jpeg", "png"]
     )
 
     if uploaded_file is not None:
 
-        image = Image.open(uploaded_file)
+        try:
+            # Keep the uploaded bytes so both displays and
+            # feature extraction use the same image.
+            image_bytes = uploaded_file.getvalue()
 
-        st.image(
-            image,
-            caption="Uploaded Image",
-            width=350
-        )
+            original_image = Image.open(
+                BytesIO(image_bytes)
+            ).convert("RGB")
 
-        # Feature extraction
-        img_array = np.array(image)
+            st.subheader("1. Uploaded Image")
 
-        avg_red = np.mean(img_array[:, :, 0])
-        avg_green = np.mean(img_array[:, :, 1])
-        avg_blue = np.mean(img_array[:, :, 2])
+            st.image(
+                original_image,
+                caption="Original uploaded image",
+                width=350
+            )
 
-        brightness = np.mean(
-            img_array.mean(axis=2)
-        )
+            # Extract exactly the seven features used for training.
+            # The shared function also returns segmentation images.
+            (
+                feature_values,
+                resized_image,
+                leaf_mask,
+                isolated_leaf,
+                pale_mask
+            ) = extract_prediction_features(
+                BytesIO(image_bytes)
+            )
 
-        # Features used by trained model
-        features = np.array([
-            [
-                avg_red,
-                avg_green,
-                avg_blue,
-                brightness
-            ]
-        ])
+            st.subheader("2. Leaf Segmentation")
 
-        # Prediction
-        prediction = model.predict(features)
+            col1, col2, col3 = st.columns(3)
 
-        probabilities = model.predict_proba(features)[0]
-        confidence = np.max(probabilities) * 100
+            with col1:
+                st.image(
+                    resized_image,
+                    caption="Resized image",
+                    use_container_width=True
+                )
 
-        st.subheader("Prediction")
+            with col2:
+                st.image(
+                    (leaf_mask * 255).astype(np.uint8),
+                    caption="Estimated leaf mask",
+                    clamp=True,
+                    use_container_width=True
+                )
 
-        if prediction[0] == 1:
-            st.error("🌿 Powdery Mildew Detected")
-        else:
-            st.success("✅ Healthy Leaf")
+            with col3:
+                st.image(
+                    isolated_leaf,
+                    caption="Isolated leaf",
+                    use_container_width=True
+                )
 
-        st.write(
-            f"Confidence: {confidence:.2f}%"
-        )
+            st.caption(
+                "The mask estimates which pixels belong to "
+                "the leaf. It is not a disease-location mask."
+            )
 
-        st.progress(confidence / 100)
+            # Show pale pixels as a red overlay on the image.
+            st.subheader("3. Pale-Region Analysis")
 
-        st.subheader("Extracted Features")
+            pale_overlay = resized_image.copy()
 
-        feature_df = pd.DataFrame({
-            "Feature": [
-                "Average Red",
-                "Average Green",
-                "Average Blue",
-                "Brightness"
-            ],
-            "Value": [
-                round(avg_red, 2),
-                round(avg_green, 2),
-                round(avg_blue, 2),
-                round(brightness, 2)
-            ]
-        })
+            pale_overlay[pale_mask] = (
+                0.5 * pale_overlay[pale_mask].astype(float)
+                + 0.5 * np.array([255, 60, 60])
+            ).astype(np.uint8)
 
-        st.dataframe(
-            feature_df,
-            use_container_width=True
-        )
+            col1, col2 = st.columns(2)
 
-        st.markdown("""
-        ### How Predictions Work
+            with col1:
+                st.image(
+                    resized_image,
+                    caption="Original resized image",
+                    use_container_width=True
+                )
 
-        The image is converted into numerical values by calculating:
+            with col2:
+                st.image(
+                    pale_overlay,
+                    caption="Pale pixels highlighted in red",
+                    use_container_width=True
+                )
 
-        - Average Red intensity
-        - Average Green intensity
-        - Average Blue intensity
-        - Overall Brightness
+            st.metric(
+                "Estimated pale leaf area",
+                f"{feature_values['pale_fraction']:.1%}"
+            )
 
-        These extracted features are passed into the trained Support
-        Vector Machine (SVM), which predicts whether the leaf is
-        Healthy or infected with Powdery Mildew.
-        """)
+            st.caption(
+                "Pale-region coverage is an image feature, "
+                "not a validated measurement of disease severity. "
+                "Veins and lighting may also produce pale pixels."
+            )
 
-        st.markdown("""
-        ### Model Information
+            # Arrange the feature values in the exact order
+            # expected by the saved model.
+            model_input = pd.DataFrame(
+                [feature_values],
+                columns=model_features
+            )
 
-        **Model:** Support Vector Machine (SVM)
+            # Predict using the saved StandardScaler + SVM pipeline.
+            predicted_label = model.predict(model_input)[0]
 
-        **Training Images:** 1334
+            st.subheader("4. Classification Result")
 
-        **Validation Images:** 286
+            if predicted_label == "Powdery Mildew":
+                st.warning("Predicted: Powdery Mildew")
 
-        **Testing Images:** 286
+            elif predicted_label == "Healthy":
+                st.success("Predicted: Healthy")
 
-        **Test Accuracy:** 74.9%
-        """)
+            else:
+                st.info(f"Predicted category: {predicted_label}")
+
+            # Display the seven numerical measurements.
+            st.subheader("5. Extracted Image Features")
+
+            feature_labels = {
+                "leaf_avg_red": "Average Leaf Red",
+                "leaf_avg_green": "Average Leaf Green",
+                "leaf_avg_blue": "Average Leaf Blue",
+                "leaf_brightness": "Leaf Brightness",
+                "leaf_contrast": "GLCM Contrast",
+                "leaf_homogeneity": "GLCM Homogeneity",
+                "pale_fraction": "Pale-Region Fraction"
+            }
+
+            feature_table = pd.DataFrame({
+                "Feature": [
+                    feature_labels[name]
+                    for name in model_features
+                ],
+                "Value": [
+                    feature_values[name]
+                    for name in model_features
+                ]
+            })
+
+            st.dataframe(
+                feature_table.style.format({"Value": "{:.4f}"}),
+                use_container_width=True,
+                hide_index=True
+            )
+
+            with st.expander("How does the model make predictions?"):
+                st.markdown("""
+                The image is resized to 128 × 128 pixels.
+
+                A segmentation algorithm estimates the leaf region
+                by comparing its color to the image background.
+
+                Seven measurements are then extracted:
+
+                - Average leaf red, green, blue, and brightness
+                - GLCM contrast and homogeneity
+                - Fraction of leaf pixels classified as pale
+
+                These measurements are standardized using the
+                scaler fitted during model training and supplied
+                to an RBF-kernel Support Vector Machine.
+
+                The model predicts one of two categories:
+                Healthy or Powdery Mildew.
+                """)
+
+            st.subheader("6. Model Information")
+
+            m1, m2, m3 = st.columns(3)
+
+            m1.metric("Test Accuracy", "96.15%")
+            m2.metric("Balanced Accuracy", "96.00%")
+            m3.metric("Test Images", "286")
+
+            st.caption(
+                "These are results from the held-out PlantVillage "
+                "test dataset, not a confidence estimate for "
+                "this individual uploaded image."
+            )
+
+            st.info(
+                "This classifier was developed using PlantVillage "
+                "cherry leaf images. Predictions on photographs "
+                "with different backgrounds, lighting, or image "
+                "conditions may be less reliable. Results should "
+                "not be treated as a definitive disease diagnosis."
+            )
+
+        except (ValueError, OSError, KeyError) as error:
+            st.error(
+                "The image could not be processed correctly."
+            )
+            st.exception(error)
+
 
 # ==================================
 # CONCLUSIONS
