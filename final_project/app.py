@@ -732,36 +732,278 @@ elif page == "Feature Analysis":
 
 elif page == "Correlation Analysis":
 
-    st.title("Correlation Analysis")
-
-    corr = df[
-        [
-            "avg_red",
-            "avg_green",
-            "avg_blue",
-            "brightness"
-        ]
-    ].corr()
-
-    fig = px.imshow(
-        corr,
-        text_auto=True,
-        color_continuous_scale="Viridis",
-        title="Feature Correlation Heatmap"
-    )
-
-    st.plotly_chart(fig, use_container_width=True)
+    st.title("Feature Correlation Analysis")
 
     st.markdown("""
-    ### Interpretation
+    This page examines relationships among the numerical
+    features extracted from cherry leaf images.
 
-    This heatmap shows the strength of relationships between image features.
+    Correlation analysis helps identify measurements that
+    contain overlapping information and measurements that
+    capture different aspects of leaf appearance.
+    """)
 
-    Values near 1 indicate strong positive relationships.
+    # ----------------------------------
+    # DATA SELECTION
+    # ----------------------------------
 
-    The results suggest that brightness is strongly related to the
-    average RGB values, which is expected because brighter images
-    tend to contain higher overall color intensities.
+    st.subheader("1. Select Data for Analysis")
+
+    # Use training observations by default
+    selected_split = st.selectbox(
+        "Choose dataset partition",
+        ["Train", "Validation", "Test", "All"],
+        index=0,
+        key="correlation_split"
+    )
+
+    if selected_split == "All":
+        corr_data = df.copy()
+    else:
+        corr_data = df[
+            df["split"] == selected_split
+        ].copy()
+
+    st.caption(
+        f"Using {len(corr_data)} images. "
+        "Training observations are selected by default."
+    )
+
+    # ----------------------------------
+    # FEATURE REPRESENTATIONS
+    # ----------------------------------
+
+    st.subheader("2. Correlation Heatmap")
+
+    whole_image_features = [
+        "avg_red",
+        "avg_green",
+        "avg_blue",
+        "brightness"
+    ]
+
+    leaf_features = [
+        "leaf_avg_red",
+        "leaf_avg_green",
+        "leaf_avg_blue",
+        "leaf_brightness",
+        "leaf_contrast",
+        "leaf_homogeneity",
+        "pale_fraction"
+    ]
+
+    all_features = (
+        whole_image_features
+        + ["leaf_fraction"]
+        + leaf_features
+    )
+
+    feature_groups = {
+        "Whole-Image Color": whole_image_features,
+        "Final Seven Features": leaf_features,
+        "All Extracted Features": all_features
+    }
+
+    selected_group = st.selectbox(
+        "Choose feature representation",
+        list(feature_groups.keys()),
+        index=1
+    )
+
+    selected_features = feature_groups[selected_group]
+
+    # Calculate Pearson correlations for the selected features
+    corr_matrix = corr_data[
+        selected_features
+    ].corr(method="pearson")
+
+    # Create an interactive heatmap
+    fig = px.imshow(
+        corr_matrix,
+        text_auto=".2f",
+        color_continuous_scale="RdBu_r",
+        zmin=-1,
+        zmax=1,
+        aspect="auto",
+        title=f"{selected_group} — Pearson Correlations"
+    )
+
+    fig.update_layout(
+        height=650 if len(selected_features) > 7 else 550,
+        xaxis_tickangle=-45
+    )
+
+    st.plotly_chart(
+        fig,
+        use_container_width=True
+    )
+
+    st.markdown("""
+    **How to interpret the heatmap:**
+
+    - Values near **+1** indicate strong positive
+      linear relationships.
+    - Values near **−1** indicate strong negative
+      linear relationships.
+    - Values near **0** indicate weak linear
+      relationships.
+
+    Correlation describes association, not causation.
+    A low correlation does not necessarily mean that
+    a feature is unimportant for classification.
+    """)
+
+    # ----------------------------------
+    # STRONGEST FEATURE RELATIONSHIPS
+    # ----------------------------------
+
+    st.subheader("3. Strongest Feature Relationships")
+
+    # Keep only the upper triangle to avoid repeating
+    # each correlation pair twice
+    upper_triangle = np.triu(
+        np.ones(corr_matrix.shape, dtype=bool),
+        k=1
+    )
+
+    # Extract unique feature pairs and correlations
+    correlations = (
+        corr_matrix
+        .where(upper_triangle)
+        .stack()
+        .reset_index()
+    )
+
+    correlations.columns = [
+        "Feature 1",
+        "Feature 2",
+        "Correlation"
+    ]
+
+    correlations["Absolute Correlation"] = (
+        correlations["Correlation"].abs()
+    )
+
+    correlations = correlations.sort_values(
+        "Absolute Correlation",
+        ascending=False
+    )
+
+    st.dataframe(
+        correlations.head(10).style.format({
+            "Correlation": "{:.3f}",
+            "Absolute Correlation": "{:.3f}"
+        }),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    st.caption(
+        "These are the strongest absolute Pearson "
+        "correlations among the selected features."
+    )
+
+    # ----------------------------------
+    # INTERACTIVE SCATTERPLOT
+    # ----------------------------------
+
+    st.subheader("4. Explore Individual Feature Relationships")
+
+    st.markdown("""
+    Select two features to examine their relationship
+    directly. Each point represents one cherry leaf image.
+
+    Points are colored by the known image category.
+    """)
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        x_feature = st.selectbox(
+            "X-axis feature",
+            selected_features,
+            index=0,
+            key="corr_x"
+        )
+
+    with col2:
+        y_feature = st.selectbox(
+            "Y-axis feature",
+            selected_features,
+            index=min(1, len(selected_features) - 1),
+            key="corr_y"
+        )
+
+    if x_feature == y_feature:
+        st.info(
+            "Choose two different features to explore "
+            "their relationship."
+        )
+
+    else:
+        fig2 = px.scatter(
+            corr_data,
+            x=x_feature,
+            y=y_feature,
+            color="label",
+            opacity=0.6,
+            title=f"{x_feature} vs {y_feature}",
+            labels={"label": "Condition"}
+        )
+
+        st.plotly_chart(
+            fig2,
+            use_container_width=True
+        )
+
+        # Report the pairwise Pearson correlation
+        pair_corr = corr_data[
+            [x_feature, y_feature]
+        ].corr().iloc[0, 1]
+
+        st.metric(
+            "Pearson Correlation",
+            f"{pair_corr:.3f}"
+        )
+
+    # ----------------------------------
+    # INTERPRETATION
+    # ----------------------------------
+
+    st.subheader("5. Interpretation")
+
+    st.markdown("""
+    The original whole-image color analysis showed
+    strong relationships among RGB measurements and
+    brightness.
+
+    After segmenting the leaves, color measurements
+    remained correlated because they describe related
+    properties of the same pixels.
+
+    GLCM contrast and homogeneity were negatively
+    correlated, reflecting their different descriptions
+    of neighboring intensity patterns.
+
+    Pale-region coverage also showed relationships
+    with several color measurements.
+
+    These results help explain why the final project
+    investigated multiple feature representations.
+
+    However, correlation analysis alone cannot determine
+    which features produce the strongest classifier.
+    That question was evaluated using the validation
+    experiments presented on the Model Performance page.
+    """)
+
+    st.info("""
+    Principal Component Analysis (PCA) could be explored
+    in future work to investigate dimensionality reduction
+    among correlated image measurements.
+
+    The current final classifier retains all seven
+    selected features and does not apply PCA.
     """)
 
 
