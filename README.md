@@ -1,7 +1,5 @@
 # CMSE 830 — Cherry Leaf Powdery Mildew Detection
 
-**Jazlyn Salazar | Michigan State University**
-
 This repository contains midterm and final-project work on image-based classification of healthy and powdery mildew-infected cherry leaves. The final project studies the effects of leaf segmentation, texture, and pale-region features on SVM classification and provides a public Streamlit data product.
 
 **[Open the interactive Streamlit application](https://powderymildew.streamlit.app)**
